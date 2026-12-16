@@ -46,16 +46,21 @@
   document.querySelectorAll('.vid[data-yt]').forEach(box => {
     const btn = box.querySelector('.play');
     if (!btn) return;
-    btn.addEventListener('click', () => {
-      const id = box.dataset.yt;
+    const title = btn.querySelector('.t') ? btn.querySelector('.t').textContent : 'Video';
+    const load = muted => {
       const f = document.createElement('iframe');
-      f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
+      f.src = 'https://www.youtube-nocookie.com/embed/' + box.dataset.yt + '?autoplay=1&rel=0&playsinline=1' + (muted ? '&mute=1' : '');
       f.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
       f.allowFullscreen = true;
-      f.title = btn.querySelector('.t') ? btn.querySelector('.t').textContent : 'Video';
+      f.title = title;
       box.innerHTML = '';
       box.appendChild(f);
-    });
+    };
+    btn.addEventListener('click', () => load(false));
+    /* data-yt-sound="<box id>": a button that restarts the video with sound */
+    if (box.id) document.querySelectorAll('[data-yt-sound="' + box.id + '"]').forEach(b => b.addEventListener('click', () => load(false)));
+    /* data-autoplay: start on page load, muted (browsers block autoplay with sound), unless reduced motion is on */
+    if ('autoplay' in box.dataset && !matchMedia('(prefers-reduced-motion: reduce)').matches) load(true);
   });
 
   /* ---- click-to-play self-hosted clips ---- */

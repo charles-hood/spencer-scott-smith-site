@@ -27,12 +27,12 @@ directly.
 | `spinning-round-again.html` | Release landing page for the Nov 11, 2026 single, with the out-now banner and Listen button |
 | `shows.html` | All dates with band / solo filter, recent shows, booking blocks |
 | `solo.html` | Spencer solo: bio, what he does, solo dates, catalog, tip jar |
-| `epk.html` | Press kit: single, bios in three lengths, members, photos, video, quotes, 2026 shows, stage plot, contacts |
+| `epk.html` | Press kit: promo video at the top (plays muted on load), single, bios in three lengths, members, photos, video, quotes, 2026 shows, stage plot, contacts |
 | `contact.html` | Booking form and direct emails |
 | `404.html` | Not found |
 
 `assets/css/site.css` is the whole design system. `assets/js/site.js` does the nav, the
-click-to-load video embeds, the show list, the catalog strip, the forms and the
+click-to-load video embeds (`data-autoplay` starts one muted on load, `data-yt-sound` marks a button that restarts it with sound), the show list, the catalog strip, the forms and the
 `MusicEvent` structured data. `data/shows.json` and `data/music.json` are the only files
 the band edits week to week.
 
@@ -63,7 +63,7 @@ priority order:
    from the home and release pages).
 2. Bandsintown official widget on `shows.html` (band and solo pages are both claimed and
    linked).
-3. Band promo video for the EPK; stage plot and input list PDFs; one-sheet PDF.
+3. Stage plot and input list PDFs; one-sheet PDF.
    The two self-hosted clips in `assets/video/` should move to YouTube when uploaded.
 4. Confirm the Georgia Songbirds placement and the MadLife live album status before
    removing those `todo` pills.
