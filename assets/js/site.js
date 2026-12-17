@@ -94,7 +94,49 @@
     lb.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') show(i - 1); if (e.key === 'ArrowRight') show(i + 1); });
   }
 
-  /* ---- shows ---- */
+  /* ---- shows ----
+     Dates come from the two Bandsintown artist pages (live, on every page view) merged with
+     data/shows.json, which holds the older shows Bandsintown does not have. */
+  const BIT_APP = 'js_spencerscottsmith.com';   // what the official widget sends from this domain; other names get an empty list
+  const BIT_ARTISTS = [{ id: '15674357', who: 'band' }, { id: '15673501', who: 'solo' }];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function fromBandsintown(e, who) {
+    const [date, clock = ''] = e.datetime.split('T');
+    const [h, m] = clock.split(':').map(Number);
+    const v = e.venue || {};
+    const offer = (e.offers || []).some(o => o.type !== 'Free' && o.status === 'available');
+    let note = (e.title || e.description || '').replace(/\s+/g, ' ').trim();
+    if (note.length > 170) note = note.slice(0, 170).replace(/\s+\S*$/, '') + '...';
+    return {
+      date, who, note,
+      time: clock && e.datetime_display_rule !== 'date' ? `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` : '',
+      venue: v.name || 'Venue to be announced',
+      city: [v.city, v.region || v.country].filter(Boolean).join(', '),
+      url: /^https:\/\//.test(e.url || '') ? e.url : '',
+      cta: e.sold_out ? 'Sold out' : offer ? 'Tickets' : e.free ? 'Free entry' : 'Details'
+    };
+  }
+
+  async function bandsintown(a) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 6000);
+    try {
+      const r = await fetch(`https://rest.bandsintown.com/artists/id_${a.id}/events?app_id=${BIT_APP}&date=all`, { signal: stop.signal });
+      if (!r.ok) throw new Error(String(r.status));
+      return (await r.json()).map(e => fromBandsintown(e, a.who));
+    } finally { clearTimeout(timer); }
+  }
+
+  /* One line per show: a date on both artist pages counts once, as the band's, and Bandsintown
+     replaces the hand-kept entry for the same day and act. */
+  function mergeShows(local, live) {
+    const solo = s => s.who !== 'band';
+    const shows = live.filter(s => !(solo(s) && live.some(b => !solo(b) && b.date === s.date && b.venue === s.venue)));
+    return shows.concat(local.filter(s => !shows.some(b => b.date === s.date && solo(b) === solo(s))))
+      .sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  }
+
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function parseDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
   function fmtLong(d) { return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); }
@@ -104,14 +146,14 @@
     const who = s.who === 'band' ? 'The Cherokee Roses' : (s.who === 'duo' ? 'Duo' : 'Solo');
     const cta = past
       ? '<span></span>'
-      : (s.url ? `<a class="btn btn-ghost cta" href="${s.url}" target="_blank" rel="noopener">Tickets</a>`
+      : (s.url ? `<a class="btn btn-ghost cta" href="${esc(s.url)}" target="_blank" rel="noopener">${s.cta || 'Tickets'}</a>`
                : '<span class="btn btn-ghost cta past">Free entry</span>');
     return `<article class="show${past ? ' past' : ''}">
       <div class="date num" aria-label="${fmtLong(d)}"><div class="d">${d.getDate()}</div><div class="m">${MONTHS[d.getMonth()]}</div><div class="y">${d.getFullYear()}</div></div>
       <div>
-        <div class="venue">${s.venue}<span class="who ${s.who}">${who}</span></div>
-        <div class="where">${s.city}${s.time ? ' · ' + s.time : ''}</div>
-        ${s.note ? `<div class="note">${s.note}</div>` : ''}
+        <div class="venue">${esc(s.venue)}<span class="who ${s.who}">${who}</span></div>
+        <div class="where">${esc(s.city)}${s.time ? ' · ' + esc(s.time) : ''}</div>
+        ${s.note ? `<div class="note">${esc(s.note)}</div>` : ''}
       </div>
       ${cta}
     </article>`;
@@ -134,16 +176,14 @@
   async function loadShows() {
     const targets = document.querySelectorAll('[data-shows]');
     if (!targets.length) return;
-    let data;
-    try {
-      const r = await fetch('/data/shows.json', { cache: 'no-cache' });
-      data = (await r.json()).shows;
-    } catch (e) {
-      targets.forEach(t => { t.innerHTML = '<div class="empty"><strong>Show list did not load.</strong> Reload the page, or check Instagram for dates.</div>'; });
-      return;
-    }
+    targets.forEach(t => { if (t.dataset.shows === 'upcoming') t.innerHTML = '<p class="muted">Loading dates...</p>'; });
+    const [file, ...feeds] = await Promise.allSettled([
+      fetch('/data/shows.json', { cache: 'no-cache' }).then(r => r.json()).then(d => d.shows),
+      ...BIT_ARTISTS.map(bandsintown)
+    ]);
+    const feedDown = feeds.some(f => f.status === 'rejected');
+    const all = mergeShows(file.value || [], feeds.flatMap(f => f.value || []));
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const all = data.slice().sort((a, b) => a.date < b.date ? -1 : 1);
 
     targets.forEach(t => {
       const mode = t.dataset.shows;            // upcoming | recent
@@ -157,7 +197,9 @@
         if (limit) rows = rows.slice(0, limit);
         if (!rows.length) {
           t.innerHTML = mode === 'upcoming'
-            ? '<div class="empty"><strong>Nothing on the calendar yet.</strong> One more band show is planned for 2026 and the date is not public. Join the list below and you will hear first.</div>'
+            ? (feedDown
+              ? '<div class="empty"><strong>The dates did not load.</strong> Reload the page, or see them on Bandsintown with the link below.</div>'
+              : '<div class="empty"><strong>Nothing on the calendar right now.</strong> Track us on Bandsintown below and you will hear first when a date is added.</div>')
             : '<div class="empty"><strong>No past shows listed.</strong></div>';
           return;
         }
